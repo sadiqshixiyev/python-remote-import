@@ -1,8 +1,38 @@
-"""Запуск: python main.py [URL корня сервера]."""
+"""Запуск: python main.py [--local | --github | URL]."""
 
+import argparse
 import sys
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
 
 from activation_script import activate
+
+GITHUB_URL = (
+    "https://raw.githubusercontent.com/sadiqshixiyev/python-remote-import/"
+    "f200d2c2776d5b5c8ae571e2a5e2410067553f2a/rootserver"
+)
+
+
+class DemoHandler(SimpleHTTPRequestHandler):
+    def log_message(self, format, *args):
+        # Программа сама выводит адреса загруженных файлов.
+        pass
+
+
+def run_local():
+    """Запускаем HTTP-сервер только на время демонстрации."""
+    root = Path(__file__).resolve().parent / "rootserver"
+    handler = partial(DemoHandler, directory=str(root))
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            main(f"http://127.0.0.1:{server.server_port}")
+        finally:
+            server.shutdown()
+            thread.join()
 
 
 def main(url):
@@ -12,7 +42,7 @@ def main(url):
     except ModuleNotFoundError as exc:
         if exc.name != "myremotemodule":
             raise
-        print(f"До добавления URL: {exc}")
+        print("До добавления URL модуль недоступен, как и ожидалось.")
     else:
         raise RuntimeError("myremotemodule уже доступен локально")
 
@@ -32,7 +62,18 @@ def main(url):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Демонстрация импорта по HTTP")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--local", action="store_true", help="запустить временный HTTP-сервер")
+    source.add_argument("--github", action="store_true", help="загрузить файлы с GitHub")
+    source.add_argument("url", nargs="?", help="адрес запущенного HTTP-сервера")
+    args = parser.parse_args()
     try:
-        main(sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8000")
+        if args.local:
+            run_local()
+        elif args.github:
+            main(GITHUB_URL)
+        else:
+            main(args.url or "http://127.0.0.1:8000")
     except ImportError as error:
         sys.exit(f"Ошибка импорта: {error}")

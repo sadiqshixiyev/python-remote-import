@@ -15,9 +15,13 @@ class URLLoader(Loader):
 
     @classmethod
     def fetch(cls, url):
-        """Скачиваем файл один раз. Код 404 означает, что поиск продолжается."""
+        """При тайм-ауте повторяем запрос один раз. При 404 продолжаем поиск."""
         try:
-            response = requests.get(url, timeout=10)
+            try:
+                response = requests.get(url, timeout=(5, 15))
+            except requests.Timeout:
+                print(f"Сервер не ответил вовремя. Повторяю запрос к {url}", file=sys.stderr)
+                response = requests.get(url, timeout=(5, 30))
             if response.status_code == 404:
                 return None
             response.raise_for_status()
